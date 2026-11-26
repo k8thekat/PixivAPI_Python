@@ -1,0 +1,14 @@
+local.ini
+local.py
+logs/
+_responses/
+*.sqlite
+
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.ruff_cache/
+.pytest_cache/

@@ -1,0 +1,18 @@
+; Copy to `local.ini` and fill in REFRESH_TOKEN. `local.ini` is gitignored.
+; Every option other than REFRESH_TOKEN is optional and falls back to the shipped defaults.
+
+[PIXIV]
+; Obtained once via a browser OAuth PKCE login. Pixiv captcha-gates password login,
+; so there is no headless way to mint this.
+REFRESH_TOKEN =
+
+; Only set these if Pixiv rotates the iOS client constants.
+; CLIENT_ID =
+; CLIENT_SECRET =
+; HASH_SECRET =
+
+; Client identity. LANGUAGE controls whether `tags[].translated_name` is populated.
+; USER_AGENT = PixivIOSApp/7.13.3 (iOS 14.6; iPhone13,2)
+; APP_OS = ios
+; APP_OS_VERSION = 14.6
+; LANGUAGE = en_US
