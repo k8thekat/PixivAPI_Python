@@ -1,3 +1,4 @@
+# ruff: noqa: F821 # version_info is annotated with VersionInfo, which is deleted after use
 """Copyright (C) 2026 Katelynn Cadwallader.
 
 This file is part of PixivAPI_Python.
@@ -29,18 +30,20 @@ __credits__ = "Pixiv by pixiv Inc. Endpoint surface mapped from the community cl
 from typing import Literal, NamedTuple
 
 from ._enums import *
+from ._types import *
 from .base import *
 from .errors import *
 from .modules import *
+from .pixiv import *
 
 
-class VersionInfo(NamedTuple):
-    Major: int
-    Minor: int
-    Revision: int
-    releaseLevel: Literal["alpha", "beta", "pre-release", "release", "development"]
+class VersionInfo(NamedTuple):  # noqa: D101
+    major: int
+    minor: int
+    revision: int
+    release_level: Literal["release", "development"]
 
 
-version_info: VersionInfo = VersionInfo(Major=0, Minor=1, Revision=0, releaseLevel="development")
+version_info: VersionInfo = VersionInfo(major=0, minor=1, revision=0, release_level="development")
 
-del NamedTuple, Literal, VersionInfo
+del VersionInfo

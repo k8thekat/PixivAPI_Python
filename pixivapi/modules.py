@@ -29,48 +29,55 @@ if TYPE_CHECKING:
 
     from ._types import AuthResponse, AuthUser
 
-__all__ = ("APIParams", "AuthToken")
+__all__ = (
+    "APIParams",
+    "AuthToken",
+)
 
-# The iOS client credentials. These are compiled into the app and identical for every user;
-# they are not issued per developer. Overridable via `APIParams` if Pixiv ever rotates them.
+# The iOS app's client credentials. They are compiled into the app and are the same for every user,
+# so there is nothing to register for. `APIParams` overrides them if Pixiv ever rotates them.
 CLIENT_ID = "MOBrBDS8blbauoSck0ZfDbtuzpyT"
-CLIENT_SECRET = "lsACyCD94FhDUtGTXi3QzcFE2uU1hqtDaKeqrdwj"
-CLIENT_HASH_SECRET = "28c1fdd170a5204386cb1313c7077b34f83e4aaf4aa829ce78c231e05b0bae2c"
+CLIENT_SECRET = "lsACyCD94FhDUtGTXi3QzcFE2uU1hqtDaKeqrdwj"  # noqa: S105 # Public, it ships inside the app.
+CLIENT_HASH_SECRET = "28c1fdd170a5204386cb1313c7077b34f83e4aaf4aa829ce78c231e05b0bae2c"  # noqa: S105 # Public, it ships inside the app.
 
-# Client identity defaults. Shared by `APIParams` and `Base.get_auth_headers`.
+# The client identity we send, shared by `APIParams` and `Base.get_auth_headers`.
 DEFAULT_USER_AGENT = "PixivIOSApp/7.13.3 (iOS 14.6; iPhone13,2)"
 DEFAULT_APP_OS = "ios"
 DEFAULT_APP_OS_VERSION = "14.6"
 DEFAULT_LANGUAGE = "en_US"
 
+# The seconds we leave between two requests, since Pixiv publishes no rate limit.
+DEFAULT_REQUEST_DELAY = 1.0
+
 
 @dataclass
 class APIParams:
-    """A class to hold the login information and client identity for the Pixiv app API.
+    """The login information and client identity for the Pixiv app API.
 
     .. note::
-        The :attr:`refresh_token` is obtained once, out of band, via a browser OAuth PKCE flow.
-        Pixiv gates password login behind a captcha, so there is no headless way to mint one.
-
+        The `refresh_token` comes from a one time browser OAuth PKCE login. Pixiv puts a captcha on password login,
+        so there is no way to get a refresh token without a browser.
 
     Attributes
     ----------
-    refresh_token: :class:`str`
-        The long lived token used to mint access tokens.
-    client_id: :class:`str`
-        The iOS app client id, by default the shipped constant.
-    client_secret: :class:`str`
-        The iOS app client secret, by default the shipped constant.
-    hash_secret: :class:`str`
-        The static salt used to build the ``X-Client-Hash`` header, by default the shipped constant.
-    user_agent: :class:`str`
-        The ``User-Agent`` sent with every request, by default an iOS app string.
-    app_os: :class:`str`
-        The ``App-OS`` header value, by default "ios".
-    app_os_version: :class:`str`
-        The ``App-OS-Version`` header value, by default "14.6".
-    language: :class:`str`
-        The ``Accept-Language`` header value. Controls tag translation, by default "en_US".
+    refresh_token : :class:`str`
+        The long lived token that access tokens are made from.\n
+        - Pixiv replaces it on every login, and :meth:`~pixivapi.Base.login` stores the new one here.
+    client_id : :class:`str`
+        The iOS app's client ID, by default the one built into the app.
+    client_secret : :class:`str`
+        The iOS app's client secret, by default the one built into the app.
+    hash_secret : :class:`str`
+        The salt for the `X-Client-Hash` header, by default the one built into the app.
+    user_agent : :class:`str`
+        The `User-Agent` header sent with every request, by default an iOS app string.
+    app_os : :class:`str`
+        The `App-OS` header, by default "ios".
+    app_os_version : :class:`str`
+        The `App-OS-Version` header, by default "14.6".
+    language : :class:`str`
+        The `Accept-Language` header, by default "en_US".\n
+        - Pixiv fills in each tag's `translated_name` in this language.
 
     """
 
@@ -86,25 +93,20 @@ class APIParams:
 
 @dataclass
 class AuthToken:
-    """Stores the access token minted by ``POST /auth/token`` and tracks its expiry.
-
-    .. note::
-        Pixiv returns a fresh :attr:`refresh_token` alongside every access token. Persist it;
-        the one you started with is not guaranteed to stay valid indefinitely.
-
+    """The access token from `POST /auth/token` and when it expires.
 
     Attributes
     ----------
-    access_token: :class:`str`
-        The bearer token for the ``Authorization`` header.
-    refresh_token: :class:`str`
-        The replacement refresh token returned with this grant.
-    expires_in: :class:`int`
-        Lifetime in seconds as reported by Pixiv, typically 3600.
-    expires_at: :class:`datetime.datetime`
-        Wall clock expiry, computed on creation.
-    user: :class:`AuthUser`
-        The account block returned with the grant.
+    access_token : :class:`str`
+        The bearer token for the `Authorization` header.
+    refresh_token : :class:`str`
+        The new refresh token Pixiv sent with this access token.
+    expires_in : :class:`int`
+        The lifetime Pixiv reported in seconds, usually 3600.
+    expires_at : :class:`datetime.datetime`
+        When the token should be replaced, in UTC.
+    user : :class:`AuthUser`
+        The account the token belongs to.
 
     """
 
@@ -116,19 +118,20 @@ class AuthToken:
 
     @classmethod
     def from_response(cls, data: AuthResponse, *, leeway: int = 60) -> Self:
-        """Build an :class:`AuthToken` from a raw ``/auth/token`` payload.
+        """Build an :class:`AuthToken` from the JSON of `POST /auth/token`.
 
         Parameters
         ----------
-        data: :class:`AuthResponse`
+        data : :class:`AuthResponse`
             The decoded JSON body of the token request.
-        leeway: :class:`int`, optional
-            Seconds shaved off the reported lifetime to avoid racing the expiry, by default 60.
+        leeway : :class:`int`, optional
+            The seconds taken off the reported lifetime, so the token is replaced before Pixiv stops taking it,
+            by default 60.
 
         Returns
         -------
         :class:`AuthToken`
-            The populated token.
+            The token, with `expires_at` worked out from now.
 
         """
         expires_in: int = data["expires_in"]
@@ -142,15 +145,15 @@ class AuthToken:
 
     @property
     def expired(self) -> bool:
-        """Whether :attr:`expires_at` has passed.
+        """If `expires_at` has passed or not.
 
         Returns
         -------
         :class:`bool`
-            ``True`` when the token needs replacing.
+            `True` when the token needs replacing.
 
         """
         return datetime.datetime.now(tz=datetime.UTC) >= self.expires_at
 
-    def __repr__(self) -> str:
+    def __repr__(self) -> str:  # noqa: D105
         return f"User: {self.user['account']} | Expires: {self.expires_at.isoformat()}"

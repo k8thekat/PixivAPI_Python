@@ -6,6 +6,8 @@ readme = { file = "README.md", content-type = "text/markdown" }
 description = "An asynchronous Python wrapper for the un-official Pixiv app API."
 requires-python = ">=3.12.0"
 license = { file = "LICENSE" }
+# PyPi Classifiers.
+# https://pypi.org/classifiers/
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Developers",
@@ -19,21 +21,30 @@ classifiers = [
     "Topic :: Utilities",
     "Typing :: Typed",
 ]
-keywords = [""]
+keywords = ["pixiv", "api", "async", "aiohttp"]
 dependencies = ["aiohttp>=3.12.13"]
 
 [project.urls]
 GitHub = "https://github.com/k8thekat/PixivAPI_Python"
 
-
 [tool.ruff]
 target-version = "py312"
 line-length = 140
+# The original package, kept aside until it's decided what happens to it.
+# The workflow script is shared with Python_Template and carries a blanket `# ruff: noqa`, so Ruff skips it too.
+extend-exclude = [".archive", ".github/scripts/*.py"]
+# A file named on the command line (as the editor and check_code pass them) is excluded too.
+force-exclude = true
+
+[tool.ruff.format]
+preview = true
+
+[tool.ruff.lint]
 select = ["ALL"]
 ignore = [
     "ANN401",
-    "D401",   # Ignore "Imperative Mood" statement for docstrings.
-    "ERA001", # Ignore commented out code.
+    "D401", # Ignore "Imperative Mood" statement for docstrings.
+    "ERA001", #Ignore commented out code.
     "FIX002", # Ignore TODO's telling you to "fix them".
     "F401",
     "F402",
@@ -42,14 +53,27 @@ ignore = [
     "PERF203",
     "PLR",
     "RUF001",
-    "RUF002",
+    "RUF002", # The character U+2013 "–" could be confused with the ASCII character U+002d "-", which is more common in source code.
+    "RUF003", # The character U+2013 "–" could be confused with the ASCII character U+002d "-", which is more common in source code, this is for "COMMENTS"
     "RUF009",
     "RUF052", # for filtering "local dummy variable is accessed" eg. - vars using `_`
     "SIM105",
-    "TD003",  # Ignore TODO's not having a link/url to an issue.
+    "SLF001", # private function/attribute usage outside of the class it was defined.
+    "TD002", # Ignore TODO's not having a link/url to an issue.
+    "TD003", # Ignore TODO's not having a link/url to an issue.
+    "TRY400", # Ingoring forced `logging.exception` statement's when using try/except.
+    "T201", # Ignore print statements.
     "UP007",
     "UP034",
-    "UP045",  # Type var `Optional[X]` vs `X | None`
+    "UP045", # Type var `Optional[X]` vs `X | None`
+    "ASYNC240", # Because Umbra said "f anyio~"
+    "C901", # Too complex functions.
+    "FBT001", # Ignore "bool" type arguments and limited functionality statement.
+    "FBT002", # Ignore "bool" type arguments and limited functionality statement.
+    "D203", # Incompatible with D211, which ruff keeps; listed so it stops warning.
+    "D213", # Incompatible with D212, which ruff keeps; listed so it stops warning.
+    "COM812", # The formatter manages trailing commas; this rule fights it (ruff's advice).
+    "D301", # `r` backtick for code in Docstrings.
 ]
 
 [tool.ruff.lint.isort]
@@ -59,13 +83,23 @@ combine-as-imports = true
 [tool.ruff.lint.flake8-annotations]
 allow-star-arg-any = true
 
+[tool.ruff.lint.per-file-ignores]
+# pytest checks with a bare `assert`, the tests are not a package, and their tokens are made up.
+"tests/*" = ["S101", "INP001", "S105", "S106"]
+
+[tool.ruff.lint.flake8-pytest-style]
+fixture-parentheses = false
+mark-parentheses = false
+parametrize-names-type = "tuple"
+
 [tool.pyright]
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "strict"
 pythonVersion = "3.12"
-exclude = ["logs/**", "**/.venv/**", "**/.vscode-server/", "/usr/*"]
-include = [""]
+exclude = ["logs/**", "**/.venv/**", "**/.vscode-server/", "/usr/*", "**/node_modules", "**/__pycache__", "**/.*", ".archive/**", "docs/**"]
+# What directories to include (especially if there is non default files being used such as data files)
+include = ["pixivapi", "tests"]
 useLibraryCodeForTypes = true
 reportIncompatibleMethodOverride = false
 
@@ -79,3 +113,39 @@ version = { attr = "pixivapi.__version__" }
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.400",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=1.0.0",
+]
+
+[tool.pytest.ini_options]
+# The tests run against a scripted server on 127.0.0.1, never against Pixiv.
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.check_code]
+# The archive is the original package, kept unchanged until Kat decides what to do with it (TODO #5).
+skip_pyright = [".archive/"]
+skip_style = [".archive/"]
+
+[tool.land_check]
+# The landing check, `python3 ~/.claude/hooks/land_check.py <base>`.
+paths = ["pixivapi", "tests", "docs", "local.py", "*.md"]
+format = ["pixivapi/", "tests/"]
+pyright_project = true
+# A public method is API that nothing in the repo calls, so only unused `_` names are dead code.
+dead_code = "private"
+# Her AI-free commits (CODING_STYLE.md section 0), so `her-line` can tell her lines apart. This repo has none of its own
+# yet, every commit so far is Claude-assisted, and a pin this repo's history doesn't have is skipped.
+voice_pins = ["6dde208"]
+
+[tool.vulture]
+# Dead code, as land_check's `dead-code` WARN reports it. List what a framework calls by itself, since vulture can't
+# see that use.
+# Sphinx calls each docs extension's `setup()`.
+ignore_names = ["setup"]
+exclude = [".archive/"]

@@ -3,20 +3,29 @@
 An asynchronous Python wrapper for the un-official Pixiv app API (`app-api.pixiv.net`).
 
 > [!WARNING]
-> Pixiv publishes no public API. This wraps the reverse-engineered endpoints the iOS app uses.
-> They are tolerated, not sanctioned, and Pixiv's terms do not grant automated access. Personal
-> tooling only.
+> Pixiv publishes no public API. This wraps the endpoints the iOS app uses, read off other clients' source.
+> Pixiv tolerates them, but its terms don't allow automated access. Personal tooling only.
 
-## Status
+## Table of Contents
 
-Base layer only. **No endpoint methods are implemented yet** — the endpoint surface is documented
-in [`docs/endpoints/`](docs/endpoints/README.md) and the types are in place to build on.
+- [Installation](#installation)
+- [Setup](#setup)
+- [Endpoints](#endpoints)
+- [Usage](#usage)
+- [Notable behaviour](#notable-behaviour)
+- [Credits](#credits)
+- [Issues]
+- [Changelog]
 
-- `pixivapi/base.py` — credentials, session, auth, generic request
-- `pixivapi/modules.py` — `APIParams`, `AuthToken`
-- `pixivapi/_types.py` — response `TypedDict`s
-- `pixivapi/_enums.py` — parameter enums
-- `pixivapi/errors.py` — exception hierarchy
+## Installation
+
+Python 3.12 or newer. The package isn't on PyPI yet, so install it from a checkout:
+
+```bash
+uv sync
+# or
+pip install -e .
+```
 
 ## Setup
 
@@ -27,67 +36,76 @@ Copy `local.ini.example` to `local.ini` and fill in your refresh token:
 REFRESH_TOKEN = your_token_here
 ```
 
-Getting that token is a one-time manual step. Pixiv captcha-gates password login, so it has to come
-out of a browser OAuth PKCE flow — there is no headless path.
+Getting that token is a one time manual step. Pixiv puts a captcha on password login, so it has to come out of a
+browser OAuth PKCE login. There is no way to get one without a browser.
+
+`REQUEST_DELAY` sets the fewest seconds between two requests, 1.0 by default.
+
+## Endpoints
+
+> [!NOTE]
+> None of these have been checked against a live response yet. They are typed from [`docs/endpoints/`](docs/endpoints/README.md).
+
+- `Pixiv.user_detail(user_id)` - `GET v1/user/detail`, a user's profile.
+- `Pixiv.user_illusts(user_id, content_type)` - `GET v1/user/illusts`, a user's works, newest first.
+- `Pixiv.illust_detail(illust_id)` - `GET v1/illust/detail`, a single work.
+- `Pixiv.download(url)` - an image from `i.pximg.net`.
+- `Base.request(endpoint)` - any other app API path, or a `next_url` to get the next page.
+
+The rest of the API is documented in [`docs/endpoints/`](docs/endpoints/README.md), with no methods for it yet.
 
 ## Usage
 
 ```python
 import asyncio
 
-from pixivapi import Base
+from pixivapi import IllustsResponse, Pixiv, UserDetailResponse
 
 
 async def main() -> None:
-    async with Base.from_ini() as api:
-        # Endpoint methods do not exist yet; call `request` directly.
-        data = await api.request("v1/illust/detail", params={"illust_id": 12345678})
-        print(data["illust"]["title"])
+    async with Pixiv.from_ini() as pixiv:
+        artist: UserDetailResponse = await pixiv.user_detail(user_id=11)
+        print(artist["user"]["name"])
 
-        # `next_url` is prebuilt -- pass it straight back in to paginate.
-        page = await api.request("v1/user/illusts", params={"user_id": 11, "type": "illust"})
-        while page["next_url"]:
-            page = await api.request(page["next_url"])
+        works: IllustsResponse = await pixiv.user_illusts(user_id=11)
+        for work in works["illusts"]:
+            print(work["id"], work["title"], work["x_restrict"])
+
+        # Images need Pixiv's `Referer`, which `download` sends for you.
+        image: bytes = await pixiv.download(url=works["illusts"][0]["image_urls"]["medium"])
+
+        # `next_url` is a full URL, pass it straight back in for the next page.
+        if works["next_url"] is not None:
+            works = await pixiv.request(endpoint=works["next_url"])
 
 
 asyncio.run(main())
 ```
 
-`get_auth_headers` is a static method and works with no instance and no credentials:
-
-```python
-from pixivapi import Base
-
-Base.get_auth_headers()                       # unauthenticated header set
-Base.get_auth_headers(access_token="...")     # adds `Authorization`
-```
-
-## Building an endpoint group
-
-`Base` deliberately holds no endpoint methods. Add them per resource, matching the doc file split:
-
-```python
-from pixivapi import Base
-from pixivapi._types import IllustResponse
-
-
-class IllustModule(Base):
-    async def illust_detail(self, illust_id: int) -> IllustResponse:
-        """Fetch a single illustration."""
-        return await self.request("v1/illust/detail", params={"illust_id": illust_id})
-```
+Pass your own `aiohttp.ClientSession` with `session=` to share one. `close()` only closes a session the class made.
 
 ## Notable behaviour
 
-- **Images 403 without a `Referer`.** `i.pximg.net` is hotlink-protected; send
-  `Referer: https://www.pixiv.net/`. The metadata call succeeding tells you nothing about this.
-- **Pixiv returns `error` with HTTP 200.** Status codes alone are not a success check.
-- **`refresh_token` rotates on every grant.** `Base.login()` updates `APIParams`, but does not
-  rewrite your `.ini`.
-- **Bookmark endpoints ignore `offset`** — they page on `max_bookmark_id`.
+- **Logging in is automatic.** The first request logs in, and a refused access token logs in again and retries once.
+- **The refresh token can change.** Pixiv sends one with every login, and `login()` keeps it on `APIParams`, but it
+  never rewrites your `.ini`.
+- **Requests are spaced out.** Two requests start at least `request_delay` seconds apart, since Pixiv publishes no
+  rate limit.
+- **A rate limit is waited out once.** On a 429, or a 403 with Pixiv's "Rate Limit" message, the request waits for
+  `Retry-After` (30 seconds without it, 300 at most) and goes again. A second rate limit raises `PixivAPINetworkError`.
+- **Images 403 without a `Referer`.** `i.pximg.net` refuses a request without `Referer: https://www.pixiv.net/`, even
+  when the metadata call worked.
+- **Pixiv can send its `error` object with HTTP 200.** That raises `PixivAPIResponseError`.
+- **Every error is a `PixivAPIError`**, so one `except` catches them all.
 
-See [`docs/endpoints/README.md`](docs/endpoints/README.md) for the full set.
+## Credits
 
-## Requirements
+The endpoint surface was read off [upbit/pixivpy](https://github.com/upbit/pixivpy),
+[alphasp/pixiv-api-client](https://github.com/alphasp/pixiv-api-client),
+[MarkPoloChina/pixiv.ts](https://github.com/MarkPoloChina/pixiv.ts) and
+[akameco/pixiv-app-api](https://github.com/akameco/pixiv-app-api).
 
-Python 3.12+, `aiohttp`.
+Need Help? -> Feel free to create an Issue~
+
+[Issues]: https://github.com/k8thekat/PixivAPI_Python/issues
+[Changelog]: CHANGELOG.md

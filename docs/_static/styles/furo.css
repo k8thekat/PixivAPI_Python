@@ -1,0 +1,43 @@
+/* Furo theme CSS overrides.
+ *
+ * This file is loaded AFTER the Furo theme's built-in stylesheet, so any rule
+ * here wins.  Keep it to project-specific tweaks — don't paste the full Furo
+ * CSS in here; that makes upgrades painful.
+ *
+ * To find the selectors you need to override, build the docs locally and
+ * inspect the rendered HTML:
+ *
+ *     sphinx-build -aEWT --keep-going docs docs/build
+ *     python -m http.server -d docs/build
+ *
+ * Common overrides are listed below as commented-out starting points.
+ */
+
+/* --- Layout ------------------------------------------------------------- */
+
+/* Widen the content area (default is ~46em). */
+/* .content { width: calc(100% - 25vw); } */
+
+/* Sidebar width. */
+/* .sidebar-drawer { width: fit-content; } */
+
+/* --- Headings ----------------------------------------------------------- */
+
+/* Force h2 to match h3 size (useful when autodoc generates large headings
+   for class attributes/parameters). */
+/* h2 { font-size: var(--font-size--normal) !important; } */
+
+/* --- Signatures --------------------------------------------------------- */
+
+/* Give function/class signatures a subtle background. */
+/* .sig:not(.sig-inline) { background: var(--color-api-highlight); } */
+
+/* --- Admonitions -------------------------------------------------------- */
+
+/* Remove default left margin on .. note:: blocks. */
+/* .admonition { margin-left: 0 !important; } */
+
+/* --- Horizontal rules --------------------------------------------------- */
+
+/* Tighter margins on <hr> separators. */
+/* hr.docutils { margin: 0.5em 0; } */

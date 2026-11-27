@@ -6,6 +6,9 @@
 ; so there is no headless way to mint this.
 REFRESH_TOKEN =
 
+; The fewest seconds between two requests, by default 1.0. Pixiv publishes no rate limit.
+; REQUEST_DELAY = 1.0
+
 ; Only set these if Pixiv rotates the iOS client constants.
 ; CLIENT_ID =
 ; CLIENT_SECRET =

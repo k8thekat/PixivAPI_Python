@@ -20,13 +20,16 @@ Software Foundation, 51 Franklin Street - Fifth Floor, Boston, MA
 
 from __future__ import annotations
 
+import asyncio
 import datetime
 import hashlib
+import json
 import logging
+import time
 from configparser import ConfigParser
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional, cast
 
 import aiohttp
 
@@ -36,6 +39,7 @@ from .modules import (
     DEFAULT_APP_OS,
     DEFAULT_APP_OS_VERSION,
     DEFAULT_LANGUAGE,
+    DEFAULT_REQUEST_DELAY,
     DEFAULT_USER_AGENT,
     APIParams,
     AuthToken,
@@ -45,86 +49,128 @@ if TYPE_CHECKING:
     from types import TracebackType
     from typing import Self
 
+    from ._types import AuthResponse
+
 __all__ = ("Base",)
 
-LOGGER: logging.Logger = logging.getLogger("pixivapi.base")
+LOGGER: logging.Logger = logging.getLogger(__name__)
 
 
 class Base:
-    """Handles credentials, the ``aiohttp`` session and the auth/request plumbing for the Pixiv app API.
+    """The credentials, the `aiohttp` session, and the login and request handling for the Pixiv app API.
 
-    No endpoint methods live here. Subclass it, or hold one as an attribute, and build your
-    endpoint groups on top of :meth:`request`.
+    The endpoint methods live on :class:`~pixivapi.Pixiv`, which is the class to use.
 
-    .. note::
-        The access token lives for an hour. :meth:`request` refreshes it on demand, so you never
-        need to call :meth:`login` yourself unless you want the token eagerly.
-
+    - Logs in on the first request, and again whenever the access token runs out.
+    - Leaves `request_delay` seconds between two requests, as Pixiv publishes no rate limit.
+    - On a rate limit waits once, for the `Retry-After` header or 30 seconds, then sends the request again.
+    - Pixiv's rate limit is a 429, or a 403 with its "Rate Limit" message.
 
     .. warning::
-        Pixiv returns a new refresh token with every grant. Read it back off :attr:`token` and
-        persist it if you are running long lived.
-
+        Pixiv sends a new refresh token with every login. :meth:`login` stores it on :class:`APIParams`, but never writes
+        it back to your `.ini`.
 
     Parameters
     ----------
-    params: :class:`APIParams`
-        The prebuilt class holding the refresh token and client identity.
-    session: :class:`aiohttp.ClientSession` | None, optional
-        An existing session to use. The class creates and owns one when omitted, by default None.
+    params : :class:`APIParams`
+        The refresh token and client identity.
+    session : Optional[:class:`aiohttp.ClientSession`], optional
+        An existing session to send the requests with, by default None.\n
+        - When None, the class makes its own session and :meth:`close` closes it.
+        - A session passed in is left open by :meth:`close`.
+    request_delay : :class:`float`, optional
+        The fewest seconds between the start of two requests, by default 1.0.
 
     Attributes
     ----------
-    token: :class:`AuthToken` | None
-        The current access token, or ``None`` before the first :meth:`login`.
+    request_delay : :class:`float`
+        The fewest seconds between the start of two requests.
+    token : Optional[:class:`AuthToken`]
+        The current access token, or `None` before the first :meth:`login`.
 
     """
 
     APP_HOST: ClassVar[str] = "https://app-api.pixiv.net"
     AUTH_URL: ClassVar[str] = "https://oauth.secure.pixiv.net/auth/token"
+    # How long we wait on a 429 without a `Retry-After` header, and the longest wait we take from that header.
+    _retry_after_default: ClassVar[float] = 30.0
+    _retry_after_limit: ClassVar[float] = 300.0
 
-    _params: APIParams
-    _session: aiohttp.ClientSession | None
+    _last_request: float
     _owns_session: bool
-    token: AuthToken | None
+    _params: APIParams
+    _request_lock: asyncio.Lock
+    _session: Optional[aiohttp.ClientSession]
+    request_delay: float
+    token: Optional[AuthToken]
 
-    def __init__(self, params: APIParams, session: aiohttp.ClientSession | None = None) -> None:
+    def __init__(  # noqa: D107
+        self,
+        params: APIParams,
+        session: Optional[aiohttp.ClientSession] = None,
+        *,
+        request_delay: float = DEFAULT_REQUEST_DELAY,
+    ) -> None:
         self._params = params
         self._session = session
         self._owns_session = session is None
+        self._last_request = 0.0
+        self._request_lock = asyncio.Lock()
+        self.request_delay = request_delay
         self.token = None
 
-    @classmethod
-    def from_ini(cls, path: Path = Path("./local.ini"), section: str = "PIXIV", session: aiohttp.ClientSession | None = None) -> Self:
-        """Create the class from a local ``.ini`` file.
+    async def __aenter__(self) -> Self:  # noqa: D105
+        return self
 
-        Only ``REFRESH_TOKEN`` is required. Every other option falls back to the shipped defaults.
+    async def __aexit__(  # noqa: D105
+        self,
+        exc_type: Optional[type[BaseException]],
+        exc_value: Optional[BaseException],
+        traceback: Optional[TracebackType],
+    ) -> None:
+        await self.close()
+
+    @classmethod
+    def from_ini(
+        cls,
+        path: Path = Path("./local.ini"),
+        section: str = "PIXIV",
+        session: Optional[aiohttp.ClientSession] = None,
+    ) -> Self:
+        """Create the class from a local `.ini` file.
+
+        Only `REFRESH_TOKEN` is required. Every other option falls back to the defaults on :class:`APIParams`, and
+        `REQUEST_DELAY` to 1.0 seconds.
 
         Parameters
         ----------
-        path: :class:`Path`, optional
-            The ``.ini`` to read, by default ``./local.ini``.
-        section: :class:`str`, optional
-            The section holding the credentials, by default "PIXIV".
-        session: :class:`aiohttp.ClientSession` | None, optional
-            An existing session to use, by default None.
-
-        Raises
-        ------
-        :exc:`FileNotFoundError`
-            If ``path`` does not exist.
+        path : :class:`Path`, optional
+            The `.ini` file to read, by default `./local.ini`.
+        section : :class:`str`, optional
+            The section holding the options, by default "PIXIV".
+        session : Optional[:class:`aiohttp.ClientSession`], optional
+            An existing session to send the requests with, by default None.
 
         Returns
         -------
-        :class:`Base`
-            The populated class.
+        Self
+            The class, ready to send requests.
+
+        Raises
+        ------
+        FileNotFoundError
+            If the `path` does not exist.
+        configparser.NoSectionError
+            If the file has no `section`.
+        configparser.NoOptionError
+            If the `section` has no `REFRESH_TOKEN`.
 
         """
         if path.is_file() is False:
             msg = f"Failed to load file. | Path: {path.as_posix()}"
             raise FileNotFoundError(msg)
 
-        settings = ConfigParser(converters={"list": lambda setting: [value.strip() for value in setting.split(",")]})
+        settings = ConfigParser()
         settings.read(filenames=path.as_posix())
         params = APIParams(
             refresh_token=settings.get(section=section, option="REFRESH_TOKEN"),
@@ -136,26 +182,26 @@ class Base:
             app_os_version=settings.get(section=section, option="APP_OS_VERSION", fallback=APIParams.app_os_version),
             language=settings.get(section=section, option="LANGUAGE", fallback=APIParams.language),
         )
-        return cls(params=params, session=session)
+        request_delay: float = settings.getfloat(section=section, option="REQUEST_DELAY", fallback=DEFAULT_REQUEST_DELAY)
+        return cls(params=params, session=session, request_delay=request_delay)
 
     @staticmethod
-    def get_auth_headers(params: APIParams | None = None, access_token: str | None = None) -> dict[str, str]:
-        """Build the headers the app API expects, including the time sensitive ``X-Client-*`` pair.
+    def get_auth_headers(params: Optional[APIParams] = None, access_token: Optional[str] = None) -> dict[str, str]:
+        """Build the headers the app API expects, with the time based `X-Client-Time` and `X-Client-Hash` pair.
 
-        Standalone by design; ``Base.get_auth_headers()`` with no arguments returns a valid,
-        unauthenticated header set.
+        Works with no instance and no credentials, `Base.get_auth_headers()` returns the headers for a request without a
+        login.
 
         .. note::
-            ``X-Client-Hash`` is an md5 of the timestamp concatenated with a static salt lifted from
-            the iOS binary. It is an integrity check, not a secret, and has not rotated in years.
-
+            `X-Client-Hash` is an md5 of `X-Client-Time` plus a fixed salt from the iOS app. The salt is an integrity
+            check that ships inside the app. It hasn't changed in years.
 
         Parameters
         ----------
-        params: :class:`APIParams` | None, optional
-            Supplies the client identity. Falls back to the shipped defaults, by default None.
-        access_token: :class:`str` | None, optional
-            Adds the ``Authorization`` header when given, by default None.
+        params : Optional[:class:`APIParams`], optional
+            The client identity to send, by default None for the defaults on :class:`APIParams`.
+        access_token : Optional[:class:`str`], optional
+            The token for the `Authorization` header, by default None to leave the header out.
 
         Returns
         -------
@@ -178,123 +224,161 @@ class Base:
             headers["Authorization"] = f"Bearer {access_token}"
         return headers
 
+    async def close(self) -> None:
+        """Close the session, if this class made it.
+
+        |coro|
+
+        """
+        if self._session is not None and self._owns_session is True:
+            await self._session.close()
+            self._session = None
+
     async def login(self, *, force: bool = False) -> AuthToken:
         """Exchange the refresh token for an access token.
 
+        |coro|
+
+        :meth:`request` calls this by itself, so there's no need to call it first.
+
         Parameters
         ----------
-        force: :class:`bool`, optional
-            Re-authenticate even when the current token is still valid, by default False.
-
-        Raises
-        ------
-        :exc:`PixivAPIAuthError`
-            If Pixiv rejects the credentials.
+        force : :class:`bool`, optional
+            If `True`, log in again even when the current access token is still valid, by default False.
 
         Returns
         -------
         :class:`AuthToken`
-            The current token.
+            The current access token.
+
+        Raises
+        ------
+        PixivAPIAuthError
+            If Pixiv refuses the refresh token.
+        PixivAPIResponseError
+            If the token response is not JSON.
+        PixivAPINetworkError
+            If no response arrived, eg. the connection dropped or timed out.
 
         """
         if force is False and self.token is not None and self.token.expired is False:
             return self.token
 
-        payload: dict[str, str] = {
+        data: dict[str, str] = {
             "client_id": self._params.client_id,
             "client_secret": self._params.client_secret,
             "grant_type": "refresh_token",
             "refresh_token": self._params.refresh_token,
             "include_policy": "true",
         }
-        session: aiohttp.ClientSession = self._get_session()
-        async with session.post(url=self.AUTH_URL, data=payload, headers=self.get_auth_headers(params=self._params)) as res:
-            if res.status != 200:  # noqa: PLR2004
-                raise PixivAPIAuthError(status=res.status, reason=await res.text())
-            data = await res.json()
+        status, body = await self._send(url=self.AUTH_URL, headers=self.get_auth_headers(params=self._params), method="POST", data=data)
+        if not 200 <= status < 300:
+            raise PixivAPIAuthError(status=status, reason=body.decode(errors="replace"))
 
-        self.token = AuthToken.from_response(data=data)
-        # Pixiv rotates the refresh token on every grant; keep the params in step.
+        try:
+            res: AuthResponse = json.loads(body)
+        except ValueError as e:
+            raise PixivAPIResponseError(url=self.AUTH_URL, reason=str(e)) from e
+
+        self.token = AuthToken.from_response(data=res)
+        # Pixiv replaces the refresh token on every login, so we keep our params in step.
         self._params.refresh_token = self.token.refresh_token
-        LOGGER.debug("<%s.%s> | %r", type(self).__name__, "login", self.token)
+        LOGGER.debug("<%s.%s> | Logged in. | Token: %r", __class__.__name__, "login", self.token)
         return self.token
 
     async def request(
         self,
         endpoint: str,
         method: Literal["GET", "POST"] = "GET",
-        params: dict[str, Any] | None = None,
-        data: dict[str, Any] | None = None,
-    ) -> Any:  # noqa: ANN401
-        """Make an authenticated request and return the decoded JSON body.
+        params: Optional[dict[str, Any]] = None,
+        data: Optional[dict[str, Any]] = None,
+    ) -> Any:
+        """Send a request to the app API and return the decoded JSON body.
+
+        |coro|
+
+        - Logs in first when there's no access token, or it has run out.
+        - When Pixiv refuses the access token, logs in again and sends the request once more.
+        - On a 429 waits once, then sends the request again, see :class:`Base`.
 
         Parameters
         ----------
-        endpoint: :class:`str`
-            A path relative to :attr:`APP_HOST` (eg ``v1/illust/detail``), or a full URL. Passing a
-            ``next_url`` straight back in is the intended way to paginate.
-        method: :class:`Literal["GET", "POST"]`, optional
-            The HTTP verb, by default "GET".
-        params: dict[:class:`str`, :class:`Any`] | None, optional
-            Query parameters. ``None`` values are dropped, by default None.
-        data: dict[:class:`str`, :class:`Any`] | None, optional
-            Form body for POST endpoints, by default None.
-
-        Raises
-        ------
-        :exc:`PixivAPINetworkError`
-            If the response status is not 2xx.
-        :exc:`PixivAPIResponseError`
-            If the body is not JSON, or carries a Pixiv level ``error`` object.
+        endpoint : :class:`str`
+            A path on :attr:`APP_HOST`, eg. `v1/illust/detail`, or a full URL.\n
+            - A `next_url` from a list response is a full URL, and passing it here gets the next page.
+        method : Literal["GET", "POST"], optional
+            The HTTP method, by default "GET".
+        params : Optional[dict[:class:`str`, :class:`Any`]], optional
+            The query parameters, by default None.\n
+            - A `None` value leaves its parameter out.
+        data : Optional[dict[:class:`str`, :class:`Any`]], optional
+            The form body for a POST endpoint, by default None.
 
         Returns
         -------
         :class:`Any`
-            The decoded JSON body. Cast it to the matching ``*Response`` from ``_types``.
+            The decoded JSON body, or `None` when the body is empty.\n
+            - Pixiv answers some POST endpoints with an empty body, eg. `v1/user/follow/add`.
+
+        Raises
+        ------
+        PixivAPINetworkError
+            **403** - If Pixiv still answers with its "Rate Limit" message after one wait and retry.\n
+            **429** - If Pixiv is still rate limiting after one wait and retry.\n
+            If the response status is not 2xx.\n
+            If no response arrived, eg. the connection dropped or timed out.
+        PixivAPIResponseError
+            If the body is not JSON.\n
+            If the body carries Pixiv's `error` object.
+        PixivAPIAuthError
+            If Pixiv refuses the refresh token on a login.
 
         """
-        token: AuthToken = await self.login()
         url: str = endpoint if endpoint.startswith("http") else f"{self.APP_HOST}/{endpoint.lstrip('/')}"
-        session: aiohttp.ClientSession = self._get_session()
-
-        async with session.request(
-            method=method,
+        token: AuthToken = await self.login()
+        status, body = await self._send(
             url=url,
-            params=self._clean_params(params),
-            data=self._clean_params(data),
             headers=self.get_auth_headers(params=self._params, access_token=token.access_token),
-        ) as res:
-            body: str = await res.text()
-            if res.ok is False:
-                raise PixivAPINetworkError(status=res.status, url=url, reason=body)
-            try:
-                payload = await res.json(content_type=None)
-            except ValueError as e:
-                raise PixivAPIResponseError(url=url, reason=str(e)) from e
+            method=method,
+            params=self._clean_params(params=params),
+            data=self._clean_params(params=data),
+        )
 
-        # Pixiv returns `error` with a 200 as readily as with a 4xx, so this check cannot live above.
-        if isinstance(payload, dict) and payload.get("error"):
-            raise PixivAPIResponseError(url=url, reason=str(payload["error"]))
-        return payload
+        # Pixiv no longer takes our access token, so we log in again and send it once more.
+        if status == 401 or (status == 400 and b"invalid_grant" in body):
+            LOGGER.debug("<%s.%s> | Access token refused, logging in again. | Status: %s", __class__.__name__, "request", status)
+            token = await self.login(force=True)
+            status, body = await self._send(
+                url=url,
+                headers=self.get_auth_headers(params=self._params, access_token=token.access_token),
+                method=method,
+                params=self._clean_params(params=params),
+                data=self._clean_params(params=data),
+            )
 
-    async def close(self) -> None:
-        """Close the session, but only if this class created it."""
-        if self._session is not None and self._owns_session:
-            await self._session.close()
-            self._session = None
+        if not 200 <= status < 300:
+            raise PixivAPINetworkError(status=status, url=url, reason=body.decode(errors="replace"))
+        if len(body.strip()) == 0:
+            return None
 
-    def _get_session(self) -> aiohttp.ClientSession:
-        """Return the active session, creating one if this class owns it."""
-        if self._session is None or self._session.closed:
-            self._session = aiohttp.ClientSession()
-            self._owns_session = True
-        return self._session
+        try:
+            res: Any = json.loads(body)
+        except ValueError as e:
+            raise PixivAPIResponseError(url=url, reason=str(e)) from e
+
+        # Pixiv sends its `error` object with a 200 as readily as with a 4xx, so the status alone isn't enough.
+        error: Any = cast("dict[str, Any]", res).get("error") if isinstance(res, dict) else None
+        if error:
+            raise PixivAPIResponseError(url=url, reason=str(error))
+        # The `isinstance` above leaves pyright reading `res` as a partly unknown dict.
+        return cast("Any", res)
 
     @staticmethod
-    def _clean_params(params: dict[str, Any] | None) -> dict[str, str] | None:
-        """Drop ``None`` entries and coerce the rest into what ``aiohttp`` accepts."""
+    def _clean_params(params: Optional[dict[str, Any]]) -> Optional[dict[str, str]]:
+        """Drop the `None` values and turn the rest into the strings `aiohttp` sends."""
         if params is None:
             return None
+
         cleaned: dict[str, str] = {}
         for key, value in params.items():
             if value is None:
@@ -302,18 +386,70 @@ class Base:
             if isinstance(value, Enum):
                 cleaned[key] = str(value.value)
             elif isinstance(value, bool):
-                cleaned[key] = "true" if value else "false"
+                cleaned[key] = "true" if value is True else "false"
             else:
                 cleaned[key] = str(value)
         return cleaned
 
-    async def __aenter__(self) -> Self:
-        return self
+    def _get_session(self) -> aiohttp.ClientSession:
+        if self._session is None or self._session.closed:
+            self._session = aiohttp.ClientSession()
+            self._owns_session = True
+        return self._session
 
-    async def __aexit__(
+    async def _send(
         self,
-        exc_type: type[BaseException] | None,
-        exc_value: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        await self.close()
+        url: str,
+        *,
+        headers: dict[str, str],
+        method: Literal["GET", "POST"] = "GET",
+        params: Optional[dict[str, str]] = None,
+        data: Optional[dict[str, str]] = None,
+    ) -> tuple[int, bytes]:
+        """Send a request, keeping to `request_delay`, with a single wait and retry on a rate limit.
+
+        Only a rate limit is handled here. Every other status goes back to the caller to check.
+
+        Returns
+        -------
+        tuple[:class:`int`, :class:`bytes`]
+            The response status and the raw body.
+
+        Raises
+        ------
+        PixivAPINetworkError
+            If no response arrived, eg. the connection dropped or timed out.
+
+        """
+        session: aiohttp.ClientSession = self._get_session()
+        status: int = 0
+        body: bytes = b""
+        # The first try, then one more after a rate limit.
+        for attempt in range(2):
+            # We hold the lock while we wait, so requests sent together still go out `request_delay` apart.
+            async with self._request_lock:
+                wait: float = self._last_request + self.request_delay - time.monotonic()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                self._last_request = time.monotonic()
+
+            try:
+                async with session.request(method=method, url=url, params=params, data=data, headers=headers) as res:
+                    status = res.status
+                    body = await res.read()
+                    retry_after: Optional[str] = res.headers.get("Retry-After")
+            except (aiohttp.ClientError, TimeoutError) as e:
+                raise PixivAPINetworkError(status=None, url=url, reason=repr(e)) from e
+
+            # Other clients report Pixiv answering a rate limit with a 403 and a "Rate Limit" message, besides a 429.
+            rate_limited: bool = status == 429 or (status == 403 and b"Rate Limit" in body)
+            if rate_limited is False or attempt == 1:
+                break
+
+            # `Retry-After` may also be an HTTP date, which we don't read, so that gets our default.
+            delay: float = self._retry_after_default
+            if retry_after is not None and retry_after.isdigit():
+                delay = min(float(retry_after), self._retry_after_limit)
+            LOGGER.warning("<%s.%s> | Rate limited, waiting to retry. | Status: %s | Wait: %s", __class__.__name__, "_send", status, delay)
+            await asyncio.sleep(delay)
+        return status, body

@@ -1,0 +1,2 @@
+include pixivapi/py.typed
+prune .archive

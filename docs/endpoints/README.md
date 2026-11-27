@@ -21,9 +21,12 @@ the bottom, so treat it as *observed behaviour*, not a contract. Pixiv changes i
 
 ## Reading these files
 
-- **Type** is the Python type to pass. Enum columns name the enum in [`_enums.py`](../../pixivapi/_enums.py).
-- **Returns** names the `TypedDict` in [`_types.py`](../../pixivapi/_types.py). `UNK` means no
-  public client types that response and it has not been verified here.
+- **Type** is the Python type to pass. Enum columns name the enum.
+- **Returns** names the `TypedDict`. `UNK` means no public client types that response and it has
+  not been verified here.
+- The package ports only the enums and TypedDicts its endpoint methods use, into
+  [`_enums.py`](../../pixivapi/_enums.py) and [`_types.py`](../../pixivapi/_types.py). The rest are
+  in the original package, [`.archive/pixivapi_original/`](../../.archive/pixivapi_original/).
 - Endpoints are grouped by resource, matching how the client modules should be split.
 
 ## Parameters shared across most endpoints
@@ -36,8 +39,8 @@ the bottom, so treat it as *observed behaviour*, not a contract. Pixiv changes i
 
 ## Pagination
 
-List responses carry a prebuilt `next_url`, or `null` on the last page. Pass it straight back into
-`Base.request()` — it accepts a full URL — rather than reconstructing offsets.
+List responses carry a prebuilt `next_url`, or `null` on the last page. `Base.request()` takes a
+full URL, so pass `next_url` straight back into it to get the next page.
 
 > [!WARNING]
 > **Several endpoints ignore `offset` entirely.** Bookmarks page on `max_bookmark_id`, the new-work
@@ -55,7 +58,8 @@ version the current app calls.
 
 A failed request returns `{"error": {"user_message", "message", "reason", "user_message_details"}}`.
 Pixiv returns this with HTTP 200 as readily as with a 4xx, so the status code alone is not a
-success check. `Base.request()` raises `PixivAPIResponseError` on either.
+success check. `Base.request()` raises `PixivAPIResponseError` for the error with a 200, and
+`PixivAPINetworkError` for any status that isn't 2xx.
 
 ## Content the API hides rather than refuses
 
