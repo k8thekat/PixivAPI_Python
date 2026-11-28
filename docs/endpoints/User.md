@@ -34,6 +34,10 @@ Works posted by a user.
 
 **Returns** `UserIllustsResponse`, the `IllustsResponse` keys plus the `user` whose works they are.
 
+> [!WARNING]
+> An empty `illusts` list comes with a placeholder `user`, with `id` 0 and an empty `name`. Read the
+> artist's name from `v1/user/detail` when there are no works.
+
 > [!NOTE]
 > This, not `v1/manga/*`, is how you list a user's manga — pass `type=manga`.
 

@@ -26,7 +26,7 @@ Exchanges a refresh token for a one hour access token.
 > [!WARNING]
 > **Every grant sends back a `refresh_token`. It may not be the token you sent.** Persist it.
 > `Base.login()` writes it back onto `APIParams.refresh_token`, but it does not rewrite your `.ini`.
-> That is on you.
+> Pass `token_path`, or set `TOKEN_FILE` in the `.ini`, and a new refresh token is saved to that file.
 
 > [!WARNING]
 > `grant_type=password` is dead. Pixiv captcha-gates password login, so the initial refresh token

@@ -29,7 +29,7 @@ import time
 from configparser import ConfigParser
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional, TypedDict, cast
 
 import aiohttp
 
@@ -56,6 +56,15 @@ __all__ = ("Base",)
 LOGGER: logging.Logger = logging.getLogger(__name__)
 
 
+class _TokenFileData(TypedDict):
+    """The JSON structure of the file at :attr:`Base.token_path`."""
+
+    seed_hash: str
+    "The sha256 of the refresh token the client was made with. A client made with a different refresh token ignores the file."
+    refresh_token: str
+    "The latest refresh token Pixiv sent."
+
+
 class Base:
     """The credentials, the `aiohttp` session, and the login and request handling for the Pixiv app API.
 
@@ -68,7 +77,7 @@ class Base:
 
     .. warning::
         Pixiv may send a new refresh token with a login. :meth:`login` stores it on :class:`APIParams`, but never writes
-        it back to your `.ini`.
+        it back to your `.ini`. Set `token_path` to save it to a file.
 
     Parameters
     ----------
@@ -80,6 +89,11 @@ class Base:
         - A session passed in is left open by :meth:`close`.
     request_delay : :class:`float`, optional
         The fewest seconds between the start of two requests, by default 1.0.
+    token_path : Optional[:class:`Path`], optional
+        The file to keep the latest refresh token in, by default None to keep it in memory only.\n
+        - :meth:`login` writes a new refresh token there, readable by your user only.
+        - A saved token replaces the one on `params`, unless `params` holds a different token than when the file was
+          written, eg. after a new browser login.
 
     Attributes
     ----------
@@ -87,6 +101,8 @@ class Base:
         The fewest seconds between the start of two requests.
     token : Optional[:class:`AuthToken`]
         The current access token, or `None` before the first :meth:`login`.
+    token_path : Optional[:class:`Path`]
+        The file the latest refresh token is kept in, or `None` to keep it in memory only.
 
     """
 
@@ -100,9 +116,11 @@ class Base:
     _owns_session: bool
     _params: APIParams
     _request_lock: asyncio.Lock
+    _seed_hash: str
     _session: Optional[aiohttp.ClientSession]
     request_delay: float
     token: Optional[AuthToken]
+    token_path: Optional[Path]
 
     def __init__(  # noqa: D107
         self,
@@ -110,14 +128,20 @@ class Base:
         session: Optional[aiohttp.ClientSession] = None,
         *,
         request_delay: float = DEFAULT_REQUEST_DELAY,
+        token_path: Optional[Path] = None,
     ) -> None:
         self._params = params
         self._session = session
         self._owns_session = session is None
         self._last_request = 0.0
         self._request_lock = asyncio.Lock()
+        self._seed_hash = hashlib.sha256(params.refresh_token.encode()).hexdigest()
         self.request_delay = request_delay
         self.token = None
+        self.token_path = token_path
+
+        if token_path is not None:
+            self._load_refresh_token(path=token_path)
 
     async def __aenter__(self) -> Self:  # noqa: D105
         return self
@@ -136,11 +160,14 @@ class Base:
         path: Path = Path("./local.ini"),
         section: str = "PIXIV",
         session: Optional[aiohttp.ClientSession] = None,
+        token_path: Optional[Path] = None,
     ) -> Self:
         """Create the class from a local `.ini` file.
 
         Only `REFRESH_TOKEN` is required. Every other option falls back to the defaults on :class:`APIParams`, and
         `REQUEST_DELAY` to 1.0 seconds.
+
+        - `TOKEN_FILE` sets `token_path`, relative to the `.ini` file's folder.
 
         Parameters
         ----------
@@ -150,6 +177,9 @@ class Base:
             The section holding the options, by default "PIXIV".
         session : Optional[:class:`aiohttp.ClientSession`], optional
             An existing session to send the requests with, by default None.
+        token_path : Optional[:class:`Path`], optional
+            The file to keep the latest refresh token in, by default None to use `TOKEN_FILE` from the `.ini`.\n
+            - See `token_path` on :class:`Base`.
 
         Returns
         -------
@@ -183,7 +213,10 @@ class Base:
             language=settings.get(section=section, option="LANGUAGE", fallback=APIParams.language),
         )
         request_delay: float = settings.getfloat(section=section, option="REQUEST_DELAY", fallback=DEFAULT_REQUEST_DELAY)
-        return cls(params=params, session=session, request_delay=request_delay)
+        token_file: str = settings.get(section=section, option="TOKEN_FILE", fallback="")
+        if token_path is None and token_file:
+            token_path = path.parent.joinpath(token_file)
+        return cls(params=params, session=session, request_delay=request_delay, token_path=token_path)
 
     @staticmethod
     def get_auth_headers(params: Optional[APIParams] = None, access_token: Optional[str] = None) -> dict[str, str]:
@@ -241,6 +274,9 @@ class Base:
 
         :meth:`request` calls this by itself, so there's no need to call it first.
 
+        - A new refresh token is saved to :attr:`token_path`, when it's set.
+        - A failed save is only logged. The client keeps the new refresh token in memory.
+
         Parameters
         ----------
         force : :class:`bool`, optional
@@ -282,9 +318,66 @@ class Base:
 
         self.token = AuthToken.from_response(data=res)
         # Pixiv may send a new refresh token with a login, so we keep our params in step.
+        previous_token: str = self._params.refresh_token
         self._params.refresh_token = self.token.refresh_token
         LOGGER.debug("<%s.%s> | Logged in. | Token: %r", __class__.__name__, "login", self.token)
+        if self.token_path is not None and self.token.refresh_token != previous_token:
+            self._save_refresh_token(path=self.token_path)
         return self.token
+
+    def _load_refresh_token(self, path: Path) -> None:
+        """Swap in the refresh token saved at `path`, if the file was saved from the refresh token `params` holds.
+
+        A file saved from a different refresh token is ignored, eg. after a new browser login.
+        """
+        if path.is_file() is False:
+            return
+        try:
+            res: Any = json.loads(path.read_bytes())
+        except ValueError:
+            LOGGER.warning("<%s.%s> | Token file is not JSON, ignoring it. | Path: %s", __class__.__name__, "_load_refresh_token", path)
+            return
+
+        # We check the shape first, in case the file was edited by hand.
+        data: dict[str, Any] = cast("dict[str, Any]", res) if isinstance(res, dict) else {}
+        refresh_token: Any = data.get("refresh_token")
+        if isinstance(refresh_token, str) is False or len(refresh_token) == 0:
+            LOGGER.warning(
+                "<%s.%s> | Token file has no refresh token, ignoring it. | Path: %s", __class__.__name__, "_load_refresh_token", path
+            )
+            return
+        if data.get("seed_hash") != self._seed_hash:
+            LOGGER.info(
+                "<%s.%s> | Token file was saved from another refresh token, ignoring it. | Path: %s",
+                __class__.__name__,
+                "_load_refresh_token",
+                path,
+            )
+            return
+        self._params.refresh_token = refresh_token
+        LOGGER.debug("<%s.%s> | Loaded the refresh token. | Path: %s", __class__.__name__, "_load_refresh_token", path)
+
+    def _save_refresh_token(self, path: Path) -> None:
+        data: _TokenFileData = {"seed_hash": self._seed_hash, "refresh_token": self._params.refresh_token}
+        # We write a temp file only our user can read, then move it over the old one.
+        # That way a crash never leaves half a token.
+        temp: Path = path.with_name(path.name + ".tmp")
+        try:
+            temp.unlink(missing_ok=True)
+            temp.touch(mode=0o600, exist_ok=False)
+            with temp.open(mode="w", encoding="utf-8") as file:
+                file.write(json.dumps(data, indent=4))
+            temp.replace(path)
+        except OSError as e:
+            LOGGER.error(
+                "<%s.%s> | Failed to save the refresh token. | Path: %s | Error: %s",
+                __class__.__name__,
+                "_save_refresh_token",
+                path,
+                repr(e),
+            )
+            return
+        LOGGER.debug("<%s.%s> | Saved the refresh token. | Path: %s", __class__.__name__, "_save_refresh_token", path)
 
     async def request(
         self,

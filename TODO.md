@@ -14,9 +14,11 @@ Items carry a stable number (#N) for reference. A finished item is marked *DONE*
     - (#1.4) `Pixiv.download`, with the `Referer` and no bearer token. *DONE*
     - (#1.5) What an expired access token gets back: a 401, a 400 with `invalid_grant`, or both.
     - (#1.6) What a rate limit looks like: a 429 with `Retry-After`, or a 403 with the "Rate Limit" message.
-    - (#1.7) If the refresh token really changes on every login.
-        - (#1.7a) The grant on 2026-11-27 gave back the same refresh token it was sent.
+    <!-- - (#1.7) If the refresh token really changes on every login. Dropped, #6 saves it either way.
+        - (#1.7a) The grant on 2026-11-27 gave back the same refresh token it was sent. -->
     - (#1.8) Confirm an R-18 work shows up in `Pixiv.user_illusts`, once there's an R-18 artist to check against.
+      *DONE* - Checked against an artist picked from the `R-18` tag search, R-18 and R-18G works both listed.
+        - (#1.8a) An artist with no works of that type gets a placeholder `user`, with `id` 0.
 - (#2) The `UNK` return types in `docs/endpoints/`: `v1/user/me/state`, `v1/user/follow/detail`, `v1/user/list`,
   `v2/user/list`, `v1/user/ai-show-settings`, the comment-add endpoints, `v1/search/bookmark-ranges/*`,
   `v1/search/autocomplete`.
@@ -27,7 +29,9 @@ Items carry a stable number (#N) for reference. A finished item is marked *DONE*
 
 - (#5) What happens to `.archive/pixivapi_original/`.
 - (#6) Write the new refresh token back to the `.ini` after a login?
+  *DONE* - Saved to a file of its own instead, `token_path` or `TOKEN_FILE` in the `.ini`.
 - (#7) Name the errors module `_error.py`, as `CODING_STYLE.md` section 4 has it, or keep `errors.py` like AMPAPI?
+  *DONE* - Keep `errors.py`.
 - (#8) Type `request()` per endpoint with `@overload`, or keep `Any` for the paths with no method?
     - *DONE* for the four endpoint methods, each returns its TypedDict.
 - (#9) Module split: a class per doc file, or a single flat client?

@@ -6,6 +6,10 @@
 ; so there is no headless way to mint this.
 REFRESH_TOKEN =
 
+; A file to keep the latest refresh token in, relative to this file's folder. Pixiv may send a new
+; refresh token with a login, and it's saved there instead of here. Leave it unset to keep it in memory only.
+; TOKEN_FILE = .pixiv_token.json
+
 ; The fewest seconds between two requests, by default 1.0. Pixiv publishes no rate limit.
 ; REQUEST_DELAY = 1.0
 

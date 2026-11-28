@@ -77,9 +77,9 @@ async def local_test() -> None:
         RESPONSE_PATH.joinpath("image.jpg").write_bytes(image)
         print(len(image), "bytes")
 
-        # Pixiv may hand back a new refresh token, and `local.ini` needs it by hand.
-        if pixiv._params.refresh_token != refresh_token:  # pyright: ignore[reportPrivateUsage]
-            LOGGER.warning("Pixiv sent a new refresh token, update `local.ini` with it.")
+        # Pixiv may hand back a new refresh token, and only `TOKEN_FILE` keeps it.
+        if pixiv._params.refresh_token != refresh_token and pixiv.token_path is None:  # pyright: ignore[reportPrivateUsage]
+            LOGGER.warning("Pixiv sent a new refresh token, set `TOKEN_FILE` in `local.ini` to keep it.")
 
 
 class LogHandler:

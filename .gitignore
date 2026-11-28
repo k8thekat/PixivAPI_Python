@@ -146,5 +146,7 @@ cache/
 
 # Holds the refresh token.
 local.ini
+# `TOKEN_FILE`, the latest refresh token, and the file it's written to first.
+.pixiv_token.json*
 # Live captures from your account, see NOTES.md.
 _responses/

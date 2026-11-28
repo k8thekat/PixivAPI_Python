@@ -55,7 +55,11 @@ paths are unmapped. If more surface is ever needed, proxying the app is the only
 - `grant_type=password` is dead, it's captcha-gated. The initial refresh token has to come from a
   browser PKCE flow.
 - Access token lives 3600s. `Base` refreshes on demand with 60s of leeway.
-- A grant can give back the same refresh token it was sent, as it did on 2026-11-27 (TODO #1.7).
+- A grant can give back the same refresh token it was sent, as it did on 2026-11-27 (TODO #1.7a).
+- `token_path` (`TOKEN_FILE` in the `.ini`) keeps a new refresh token in its own JSON file, mode 600.
+    - It holds the sha256 of the token the client started with. A different token in the `.ini` means a new browser
+      login, and the file is ignored until the next save.
+    - Written to `<name>.tmp` first, then moved over the file.
 
 ## Things that will bite
 
@@ -64,6 +68,7 @@ paths are unmapped. If more surface is ever needed, proxying the app is the only
   `meta_pages[].image_urls.original`.
 - `i.pximg.net` needs `Referer: https://www.pixiv.net/`. Separate host, no bearer token.
 - Deleted/restricted works are 200 + `visible: false`, not 404.
+- `v1/user/illusts` with no works sends a placeholder `user`, with `id` 0 and an empty `name`.
 - `sort=popular_desc` silently degrades to date order without Premium. No error, no flag.
 - Ugoira is a zip of frames plus a delay manifest. No video anywhere in the API.
 - `AuthUser.id` is a **string**; every other `id` in the API is an int.

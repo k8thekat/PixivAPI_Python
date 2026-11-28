@@ -20,6 +20,7 @@ Software Foundation, 51 Franklin Street - Fifth Floor, Boston, MA
 
 from __future__ import annotations
 
+import hashlib
 import json
 import tempfile
 import time
@@ -365,3 +366,84 @@ def test_from_ini_missing_file() -> None:
     """A missing `.ini` raises `FileNotFoundError`."""
     with pytest.raises(FileNotFoundError):
         Pixiv.from_ini(path=Path(__file__).parent.joinpath("missing.ini"))
+
+
+async def test_token_file_saved(server: ScriptedServer) -> None:  # noqa: ARG001 # The server has to be up first.
+    """A new refresh token is saved to `token_path`, readable by our user only, with the hash of the starting token."""
+    with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+        token_path: Path = Path(folder).joinpath(".pixiv_token.json")
+        async with LocalPixiv(params=APIParams(refresh_token="refresh-0"), request_delay=0, token_path=token_path) as pixiv:
+            await pixiv.login()
+
+        saved: dict[str, str] = json.loads(token_path.read_bytes())
+        mode: int = token_path.stat().st_mode & 0o777
+        leftover: bool = token_path.with_name(token_path.name + ".tmp").exists()
+
+    assert saved["refresh_token"] == "refresh-1"
+    assert saved["seed_hash"] == hashlib.sha256(b"refresh-0").hexdigest()
+    assert mode == 0o600
+    assert leftover is False
+
+
+async def test_token_file_loaded(server: ScriptedServer) -> None:
+    """A file saved from the same starting refresh token is used for the login, and the next save keeps its hash."""
+    with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+        token_path: Path = Path(folder).joinpath(".pixiv_token.json")
+        seed_hash: str = hashlib.sha256(b"refresh-0").hexdigest()
+        token_path.write_text(json.dumps({"seed_hash": seed_hash, "refresh_token": "refresh-9"}), encoding="utf-8")
+        async with LocalPixiv(params=APIParams(refresh_token="refresh-0"), request_delay=0, token_path=token_path) as pixiv:
+            await pixiv.login()
+
+        saved: dict[str, str] = json.loads(token_path.read_bytes())
+
+    assert server.requests_to("/auth/token")[0]["form"]["refresh_token"] == "refresh-9"
+    assert saved == {"seed_hash": seed_hash, "refresh_token": "refresh-1"}
+
+
+async def test_token_file_other_seed(server: ScriptedServer) -> None:
+    """A file saved from another starting refresh token is ignored, and the login sends `params` instead."""
+    with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+        token_path: Path = Path(folder).joinpath(".pixiv_token.json")
+        seed_hash: str = hashlib.sha256(b"refresh-old").hexdigest()
+        token_path.write_text(json.dumps({"seed_hash": seed_hash, "refresh_token": "refresh-9"}), encoding="utf-8")
+        async with LocalPixiv(params=APIParams(refresh_token="refresh-0"), request_delay=0, token_path=token_path) as pixiv:
+            await pixiv.login()
+
+        saved: dict[str, str] = json.loads(token_path.read_bytes())
+
+    assert server.requests_to("/auth/token")[0]["form"]["refresh_token"] == "refresh-0"
+    assert saved["seed_hash"] == hashlib.sha256(b"refresh-0").hexdigest()
+
+
+def test_token_file_broken() -> None:
+    """A token file that isn't JSON, or holds no refresh token, is ignored."""
+    with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+        token_path: Path = Path(folder).joinpath(".pixiv_token.json")
+        token_path.write_text("not json", encoding="utf-8")
+        not_json: Pixiv = Pixiv(params=APIParams(refresh_token="refresh-0"), token_path=token_path)
+        token_path.write_text(json.dumps({"seed_hash": hashlib.sha256(b"refresh-0").hexdigest()}), encoding="utf-8")
+        no_token: Pixiv = Pixiv(params=APIParams(refresh_token="refresh-0"), token_path=token_path)
+
+    assert not_json._params.refresh_token == "refresh-0"  # pyright: ignore[reportPrivateUsage]
+    assert no_token._params.refresh_token == "refresh-0"  # pyright: ignore[reportPrivateUsage]
+
+
+def test_from_ini_token_file() -> None:
+    """`TOKEN_FILE` in the `.ini` sets `token_path`, relative to the `.ini` file's folder."""
+    with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+        path: Path = Path(folder).joinpath("local.ini")
+        path.write_text("[PIXIV]\nREFRESH_TOKEN = refresh-0\nTOKEN_FILE = .pixiv_token.json\n", encoding="utf-8")
+        pixiv: Pixiv = Pixiv.from_ini(path=path)
+
+    assert pixiv.token_path == Path(folder).joinpath(".pixiv_token.json")
+
+
+async def test_token_file_save_fails(server: ScriptedServer) -> None:  # noqa: ARG001 # The server has to be up first.
+    """A token file that can't be written is logged, and the login still keeps the new refresh token."""
+    token_path: Path = Path(__file__).parent.joinpath("missing_folder", ".pixiv_token.json")
+    async with LocalPixiv(params=APIParams(refresh_token="refresh-0"), request_delay=0, token_path=token_path) as pixiv:
+        token = await pixiv.login()
+
+    assert token.refresh_token == "refresh-1"
+    assert pixiv._params.refresh_token == "refresh-1"  # pyright: ignore[reportPrivateUsage]
+    assert token_path.parent.exists() is False

@@ -88,7 +88,9 @@ Pass your own `aiohttp.ClientSession` with `session=` to share one. `close()` on
 
 - **Logging in is automatic.** The first request logs in, and a refused access token logs in again and retries once.
 - **The refresh token can change.** Pixiv sends a refresh token with every login. It may not be the token you sent.
-  `login()` keeps it on `APIParams`, but never rewrites your `.ini`.
+  `login()` keeps it on `APIParams`, but never rewrites your `.ini`. Set `TOKEN_FILE` in the `.ini`, or pass
+  `token_path`, and a new refresh token is saved to that file, readable by your user only. A new token you put in the
+  `.ini` later still wins over the file.
 - **Requests are spaced out.** Two requests start at least `request_delay` seconds apart, since Pixiv publishes no
   rate limit.
 - **A rate limit is waited out once.** On a 429, or a 403 with Pixiv's "Rate Limit" message, the request waits for

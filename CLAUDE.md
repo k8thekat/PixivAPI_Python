@@ -35,7 +35,7 @@ first user is the Kuma_Kuma Pixiv cog (`extensions/pixiv.py`), which follows art
 
 - **No live calls to Pixiv without Kat.** The refresh token is her account's, and R-18 visibility comes from its
   settings. Tests stay on 127.0.0.1.
-- Never commit `local.ini`, a refresh token, or a capture from `_responses/`.
+- Never commit `local.ini`, `.pixiv_token.json`, a refresh token, or a capture from `_responses/`.
 
 ## Code style
 

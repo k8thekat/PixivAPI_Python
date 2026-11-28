@@ -242,7 +242,7 @@ class UserIllustsResponse(IllustsResponse):
     """
 
     user: User
-    "The user whose works are listed."
+    "The user whose works are listed. An empty list comes with a placeholder user instead, with `id` 0 and an empty `name`."
 
 
 class UserProfile(TypedDict):
