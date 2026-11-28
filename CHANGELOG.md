@@ -1,3 +1,54 @@
+# Version - 0.3.0 - [bb7b995](https://github.com/k8thekat/PixivAPI_Python/commit/bb7b995)
+## Release notes
+- `Pixiv` and `Pixiv.from_ini` take a `token_path`, and `from_ini` reads `TOKEN_FILE` from the `.ini`. A new refresh token from a login is saved to that file, readable by your user only.
+- A refresh token saved to `token_path` is used over the `.ini` token, until a different token is put in the `.ini`.
+- `Pixiv.user_illusts` returns a placeholder `user`, with `id` 0, when the list of works is empty.
+
+## Token file
+- *Claude AI-Assisted*
+
+## pixivapi/base.py
+- Added `token_path` to `Base` and `from_ini`.
+- Added `TOKEN_FILE` to the `.ini` options.
+- Added saving and loading of the refresh token file.
+
+## pixivapi/_types.py
+- Documented the placeholder `user` on an empty list.
+
+## pixivapi/__init__.py
+- Bumped the version to 0.3.0.
+
+## tests/test_requests.py
+- Added tests for the token file and `TOKEN_FILE`.
+
+## local.py
+- Updated the new refresh token warning.
+
+## local.ini.example
+- Added `TOKEN_FILE`.
+
+## .gitignore
+- Added the token file.
+
+## README.md
+- Added the token file to the refresh token behaviour.
+
+## docs/endpoints/Auth.md
+- Added the token file to the refresh token warning.
+
+## docs/endpoints/User.md
+- Added a warning about the placeholder `user`.
+
+## NOTES.md
+- Added the token file and the placeholder `user`.
+
+## TODO.md
+- Marked the R-18 check, the token file and the errors module done.
+- Dropped the refresh token rotation check.
+
+## CLAUDE.md
+- Added the token file to the never commit list.
+
 # Version - 0.2.0 - [77de4e4](https://github.com/k8thekat/PixivAPI_Python/commit/77de4e4)
 ## Release notes
 - `Pixiv.user_illusts` returns `UserIllustsResponse`, which adds the user whose works are listed under `user`.
