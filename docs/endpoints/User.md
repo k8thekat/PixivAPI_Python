@@ -32,7 +32,7 @@ Works posted by a user.
 | `filter` | `Filter` | no | `for_ios` | |
 | `offset` | `int` | no | `None` | |
 
-**Returns** `IllustsResponse`
+**Returns** `UserIllustsResponse`, the `IllustsResponse` keys plus the `user` whose works they are.
 
 > [!NOTE]
 > This, not `v1/manga/*`, is how you list a user's manga — pass `type=manga`.

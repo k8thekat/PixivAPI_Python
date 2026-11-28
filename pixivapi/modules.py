@@ -62,7 +62,7 @@ class APIParams:
     ----------
     refresh_token : :class:`str`
         The long lived token that access tokens are made from.\n
-        - Pixiv replaces it on every login, and :meth:`~pixivapi.Base.login` stores the new one here.
+        - Pixiv may send a new refresh token with a login, and :meth:`~pixivapi.Base.login` stores it here.
     client_id : :class:`str`
         The iOS app's client ID, by default the one built into the app.
     client_secret : :class:`str`
@@ -100,7 +100,7 @@ class AuthToken:
     access_token : :class:`str`
         The bearer token for the `Authorization` header.
     refresh_token : :class:`str`
-        The new refresh token Pixiv sent with this access token.
+        The refresh token Pixiv sent with this access token. It may be the same token the login was made with.
     expires_in : :class:`int`
         The lifetime Pixiv reported in seconds, usually 3600.
     expires_at : :class:`datetime.datetime`

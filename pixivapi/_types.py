@@ -20,7 +20,7 @@ Software Foundation, 51 Franklin Street - Fifth Floor, Boston, MA
 
 from __future__ import annotations
 
-from typing import Literal, NotRequired, Optional, TypedDict
+from typing import Any, Literal, NotRequired, Optional, TypedDict
 
 __all__ = (
     "AuthResponse",
@@ -37,6 +37,7 @@ __all__ = (
     "Tag",
     "User",
     "UserDetailResponse",
+    "UserIllustsResponse",
     "UserProfile",
     "Workspace",
 )
@@ -56,7 +57,7 @@ class AuthResponse(TypedDict):
     token_type: str
     scope: str
     refresh_token: str
-    "A new refresh token. Pixiv sends one with every grant."
+    "The refresh token for the next login. Pixiv may send back the same token the grant was made with."
     user: AuthUser
 
 
@@ -116,10 +117,20 @@ class Illust(TypedDict):
     is_bookmarked: bool
     visible: bool
     is_muted: bool
+    is_tag_full_lock: NotRequired[bool]
+    "UNK, seen as both `True` and `False`."
+    seasonal_effect_animation_urls: NotRequired[Optional[list[str]]]
+    "UNK, `None` on every work seen so far."
+    event_banners: NotRequired[Optional[list[dict[str, Any]]]]
+    "UNK, `None` on every work seen so far."
+    total_comments: NotRequired[int]
     illust_ai_type: NotRequired[int]
     "Pixiv's own AI flag, 1 for not AI generated and 2 for AI generated."
     illust_book_style: NotRequired[int]
-    total_comments: NotRequired[int]
+    request: NotRequired[Optional[dict[str, Any]]]
+    "UNK, `None` on every work seen so far."
+    comment_access_control: NotRequired[int]
+    "UNK, seen as 1. Only sent by `v1/illust/detail`."
 
 
 class IllustResponse(TypedDict):
@@ -207,10 +218,12 @@ class User(TypedDict):
     "The display name."
     account: str
     profile_image_urls: ProfileImageURLs
-    is_followed: NotRequired[bool]
-    is_access_blocking_user: NotRequired[bool]
     comment: NotRequired[str]
     "The profile text. Only sent by `v1/user/detail`."
+    is_followed: NotRequired[bool]
+    is_access_blocking_user: NotRequired[bool]
+    is_accept_request: NotRequired[bool]
+    "If the user takes pixiv Requests. Not sent by `v1/user/detail`."
 
 
 class UserDetailResponse(TypedDict):
@@ -220,6 +233,16 @@ class UserDetailResponse(TypedDict):
     profile: UserProfile
     profile_publicity: ProfilePublicity
     workspace: Workspace
+
+
+class UserIllustsResponse(IllustsResponse):
+    """The JSON structure from `v1/user/illusts`.
+
+    - The same as :class:`IllustsResponse`, plus the user whose works these are.
+    """
+
+    user: User
+    "The user whose works are listed."
 
 
 class UserProfile(TypedDict):

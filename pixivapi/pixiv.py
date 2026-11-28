@@ -28,7 +28,7 @@ from .base import Base
 from .errors import PixivAPINetworkError
 
 if TYPE_CHECKING:
-    from ._types import IllustResponse, IllustsResponse, UserDetailResponse
+    from ._types import IllustResponse, UserDetailResponse, UserIllustsResponse
 
 __all__ = ("Pixiv",)
 
@@ -42,7 +42,7 @@ class Pixiv(Base):
 
         async with Pixiv.from_ini() as pixiv:
             artist: UserDetailResponse = await pixiv.user_detail(user_id=11)
-            works: IllustsResponse = await pixiv.user_illusts(user_id=11)
+            works: UserIllustsResponse = await pixiv.user_illusts(user_id=11)
             image: bytes = await pixiv.download(url=works["illusts"][0]["image_urls"]["large"])
 
     - Each method returns the decoded JSON, typed as the TypedDict it names.
@@ -50,8 +50,8 @@ class Pixiv(Base):
     - Every error it raises is a :class:`PixivAPIError`.
 
     .. warning::
-        Pixiv publishes no API. These endpoints are the ones the iOS app uses, read off other clients and not yet
-        checked against a live response.
+        Pixiv publishes no API. These endpoints are the ones the iOS app uses, read off other clients and checked
+        against a live response. Pixiv can change them without notice.
 
     """
 
@@ -91,7 +91,6 @@ class Pixiv(Base):
         LOGGER.debug("<%s.%s> | Downloaded. | Size: %s | URL: %s", __class__.__name__, "download", len(body), url)
         return body
 
-    # TODO: Check against a live capture; typed from docs/endpoints/Illust.md alone (#1.3).
     async def illust_detail(self, illust_id: int) -> IllustResponse:
         """Get a single work by its ID.
 
@@ -120,7 +119,6 @@ class Pixiv(Base):
         """
         return await self.request(endpoint="v1/illust/detail", params={"illust_id": illust_id})
 
-    # TODO: Check against a live capture; typed from docs/endpoints/User.md alone (#1.1).
     async def user_detail(self, user_id: int) -> UserDetailResponse:
         """Get a user's profile.
 
@@ -146,8 +144,7 @@ class Pixiv(Base):
         """
         return await self.request(endpoint="v1/user/detail", params={"user_id": user_id, "filter": Filter.for_ios})
 
-    # TODO: Check against a live capture; typed from docs/endpoints/User.md alone (#1.2).
-    async def user_illusts(self, user_id: int, content_type: ContentType = ContentType.illust) -> IllustsResponse:
+    async def user_illusts(self, user_id: int, content_type: ContentType = ContentType.illust) -> UserIllustsResponse:
         """Get the first page of a user's works, newest first.
 
         |coro|
@@ -167,8 +164,8 @@ class Pixiv(Base):
 
         Returns
         -------
-        :class:`IllustsResponse`
-            The works under the `illusts` key, and the next page under `next_url`.
+        :class:`UserIllustsResponse`
+            The user under the `user` key, the user's works under `illusts`, and the next page under `next_url`.
 
         Raises
         ------

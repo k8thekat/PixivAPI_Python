@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from pixivapi import Pixiv
 
 if TYPE_CHECKING:
-    from pixivapi import IllustResponse, IllustsResponse, ImageURLs, UserDetailResponse
+    from pixivapi import IllustResponse, ImageURLs, UserDetailResponse, UserIllustsResponse
 
 LOGGER: logging.Logger = logging.getLogger(__name__)
 # Captures from a live account, git ignored since they hold the account's own data.
@@ -61,7 +61,7 @@ async def local_test() -> None:
         write_response(file_name="user_detail.json", data=user)
         print(user["user"]["id"], user["user"]["name"], user["profile"]["total_illusts"])
 
-        works: IllustsResponse = await pixiv.user_illusts(user_id=TEST_USER_ID)
+        works: UserIllustsResponse = await pixiv.user_illusts(user_id=TEST_USER_ID)
         write_response(file_name="user_illusts.json", data=works)
         print(len(works["illusts"]), "works |", works["next_url"])
         if len(works["illusts"]) == 0:

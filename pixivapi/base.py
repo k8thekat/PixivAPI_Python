@@ -67,7 +67,7 @@ class Base:
     - Pixiv's rate limit is a 429, or a 403 with its "Rate Limit" message.
 
     .. warning::
-        Pixiv sends a new refresh token with every login. :meth:`login` stores it on :class:`APIParams`, but never writes
+        Pixiv may send a new refresh token with a login. :meth:`login` stores it on :class:`APIParams`, but never writes
         it back to your `.ini`.
 
     Parameters
@@ -281,7 +281,7 @@ class Base:
             raise PixivAPIResponseError(url=self.AUTH_URL, reason=str(e)) from e
 
         self.token = AuthToken.from_response(data=res)
-        # Pixiv replaces the refresh token on every login, so we keep our params in step.
+        # Pixiv may send a new refresh token with a login, so we keep our params in step.
         self._params.refresh_token = self.token.refresh_token
         LOGGER.debug("<%s.%s> | Logged in. | Token: %r", __class__.__name__, "login", self.token)
         return self.token

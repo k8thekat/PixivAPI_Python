@@ -24,7 +24,7 @@ from __future__ import annotations
 __title__ = "PixivAPI Python"
 __author__ = "k8thekat"
 __license__ = "GNU"
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __credits__ = "Pixiv by pixiv Inc. Endpoint surface mapped from the community clients listed in docs/endpoints/README.md."
 
 from typing import Literal, NamedTuple
@@ -44,6 +44,6 @@ class VersionInfo(NamedTuple):  # noqa: D101
     release_level: Literal["release", "development"]
 
 
-version_info: VersionInfo = VersionInfo(major=0, minor=1, revision=0, release_level="development")
+version_info: VersionInfo = VersionInfo(major=0, minor=2, revision=0, release_level="development")
 
 del VersionInfo

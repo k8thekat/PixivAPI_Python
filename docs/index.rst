@@ -41,12 +41,12 @@ Basic Usage
 
     import asyncio
 
-    from pixivapi import IllustsResponse, Pixiv
+    from pixivapi import Pixiv, UserIllustsResponse
 
 
     async def main() -> None:
         async with Pixiv.from_ini() as pixiv:
-            works: IllustsResponse = await pixiv.user_illusts(user_id=11)
+            works: UserIllustsResponse = await pixiv.user_illusts(user_id=11)
             for work in works["illusts"]:
                 print(work["id"], work["title"])
 

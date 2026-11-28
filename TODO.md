@@ -6,13 +6,17 @@ Items carry a stable number (#N) for reference. A finished item is marked *DONE*
 
 - (#1) Check the endpoint methods against a live capture, once a refresh token is in `local.ini`. `python local.py -local`
   saves each response to `_responses/`.
-    - (#1.1) `Pixiv.user_detail`, against `UserDetailResponse`.
+    - (#1.1) `Pixiv.user_detail`, against `UserDetailResponse`. *DONE*
     - (#1.2) `Pixiv.user_illusts`, against `IllustsResponse`. Confirm it lists newest first and an R-18 work shows up.
-    - (#1.3) `Pixiv.illust_detail`, against `IllustResponse`. Confirm `illust_ai_type` is sent.
-    - (#1.4) `Pixiv.download`, with the `Referer` and no bearer token.
+      *DONE* - Lists newest first. The R-18 check moved to #1.8.
+        - (#1.2a) It sends the user under `user` as well, so it returns `UserIllustsResponse` now.
+    - (#1.3) `Pixiv.illust_detail`, against `IllustResponse`. Confirm `illust_ai_type` is sent. *DONE*
+    - (#1.4) `Pixiv.download`, with the `Referer` and no bearer token. *DONE*
     - (#1.5) What an expired access token gets back: a 401, a 400 with `invalid_grant`, or both.
     - (#1.6) What a rate limit looks like: a 429 with `Retry-After`, or a 403 with the "Rate Limit" message.
     - (#1.7) If the refresh token really changes on every login.
+        - (#1.7a) The grant on 2026-11-27 gave back the same refresh token it was sent.
+    - (#1.8) Confirm an R-18 work shows up in `Pixiv.user_illusts`, once there's an R-18 artist to check against.
 - (#2) The `UNK` return types in `docs/endpoints/`: `v1/user/me/state`, `v1/user/follow/detail`, `v1/user/list`,
   `v2/user/list`, `v1/user/ai-show-settings`, the comment-add endpoints, `v1/search/bookmark-ranges/*`,
   `v1/search/autocomplete`.

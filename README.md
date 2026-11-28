@@ -59,7 +59,7 @@ The rest of the API is documented in [`docs/endpoints/`](docs/endpoints/README.m
 ```python
 import asyncio
 
-from pixivapi import IllustsResponse, Pixiv, UserDetailResponse
+from pixivapi import Pixiv, UserDetailResponse, UserIllustsResponse
 
 
 async def main() -> None:
@@ -67,7 +67,7 @@ async def main() -> None:
         artist: UserDetailResponse = await pixiv.user_detail(user_id=11)
         print(artist["user"]["name"])
 
-        works: IllustsResponse = await pixiv.user_illusts(user_id=11)
+        works: UserIllustsResponse = await pixiv.user_illusts(user_id=11)
         for work in works["illusts"]:
             print(work["id"], work["title"], work["x_restrict"])
 
@@ -87,8 +87,8 @@ Pass your own `aiohttp.ClientSession` with `session=` to share one. `close()` on
 ## Notable behaviour
 
 - **Logging in is automatic.** The first request logs in, and a refused access token logs in again and retries once.
-- **The refresh token can change.** Pixiv sends one with every login, and `login()` keeps it on `APIParams`, but it
-  never rewrites your `.ini`.
+- **The refresh token can change.** Pixiv sends a refresh token with every login. It may not be the token you sent.
+  `login()` keeps it on `APIParams`, but never rewrites your `.ini`.
 - **Requests are spaced out.** Two requests start at least `request_delay` seconds apart, since Pixiv publishes no
   rate limit.
 - **A rate limit is waited out once.** On a 429, or a 403 with Pixiv's "Rate Limit" message, the request waits for
