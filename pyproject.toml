@@ -32,7 +32,7 @@ target-version = "py312"
 line-length = 140
 # The original package, kept aside until it's decided what happens to it.
 # The workflow script is shared with Python_Template and carries a blanket `# ruff: noqa`, so Ruff skips it too.
-extend-exclude = [".archive", ".github/scripts/*.py"]
+extend-exclude = [".archive"]
 # A file named on the command line (as the editor and check_code pass them) is excluded too.
 force-exclude = true
 
