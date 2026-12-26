@@ -137,9 +137,6 @@ dmypy.json
 # Cache
 cache/
 
-# Storybloq
-.story/
-
 # Project specific
 *logs
 *local_data/
