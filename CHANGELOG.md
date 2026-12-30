@@ -1,3 +1,114 @@
+# Version - 0.4.0 - [aa9a1d2](https://github.com/k8thekat/PixivAPI_Python/commit/aa9a1d2)
+- *Claude AI-Assisted*
+
+## Release notes
+- BREAKING: `Pixiv.from_ini()` reads `./.local.ini` by default. Rename your `local.ini`, or pass its `path`.
+
+## Default ini is .local.ini
+
+### pixivapi/base.py
+- Changed `from_ini()`'s default `path` to `./.local.ini`.
+
+### local.ini.example
+- Updated the file name to copy to.
+
+### local.py
+- Updated the file name in the refresh token warning.
+
+### .gitignore
+- Changed the ignored ini to `.local.ini`.
+
+### README.md
+- Updated the setup step for `.local.ini`.
+
+### CLAUDE.md
+- Updated the ini's name.
+
+### NOTES.md
+- Updated the ini's name.
+
+### TODO.md
+- Updated the ini's name.
+
+### pixivapi/__init__.py
+- Bumped the version to `0.4.0`.
+
+## Moved onto neko_devkit
+
+### local.py
+- Replaced the copied helpers with the neko_devkit imports.
+- Removed `write_response`, `write_data_to_file` replaces it.
+- Moved `uv build` into a `build()` function.
+- Moved the captures to `.responses/`.
+
+### pyproject.toml
+- Added `neko-devkit` as a dev dependency, pinned to v0.5.0.
+- Added ruff's numpy docstring convention.
+	- Removed the D203 and D213 ignores, the convention covers both.
+- Updated pyright's log folder exclude.
+- Removed a comment about the old changelog script.
+
+### uv.lock
+- Updated for the new dev dependency.
+
+### .gitignore
+- Changed the ignored names to the `.` prefix.
+	- `local.ini` keeps its name, `Pixiv.from_ini()` reads it by default.
+
+### .vscode/tasks.json
+- Added the docstring attribute and parameter check tasks.
+
+### README.md
+- Changed the install command to `uv sync --no-dev`.
+	- The dev group needs access to a private repo.
+
+### CLAUDE.md
+- Added neko_devkit to the tooling notes.
+- Updated the captures folder name.
+
+### NOTES.md
+- Updated the captures folder name.
+
+### TODO.md
+- Updated the captures folder name.
+
+## neko_devkit 0.5.0
+
+### .github/workflows/changelog.yml
+- Moved the neko_devkit pin to v0.5.0.
+
+## Storybloq cleanup
+- Removed the leftovers of Storybloq, which is no longer used.
+
+### .gitignore
+- Removed the `.story/` entry.
+
+## License metadata
+
+### pyproject.toml
+- Updated `license` to the SPDX string `GPL-3.0-or-later`.
+	- setuptools drops the table form on 2027-02-18.
+- Added `license-files`.
+- Removed the license classifier.
+- Raised the `setuptools` minimum to `77.0`.
+
+## neko_devkit pin
+
+### .github/workflows/changelog.yml
+- Moved the neko_devkit pin to v0.3.1.
+	- It writes the subject line as the theme for a commit with no theme line.
+
+## neko_devkit changelog
+
+### .github/workflows/changelog.yml
+- Replaced with the neko_devkit workflow, pinned to v0.2.0.
+
+### .github/scripts/gen_changelog.py
+- Removed, `neko-changelog` replaces it.
+
+### pyproject.toml
+- Removed the old script from Ruff's excludes.
+
 # Version - 0.3.0 - [bb7b995](https://github.com/k8thekat/PixivAPI_Python/commit/bb7b995)
 ## Release notes
 - `Pixiv` and `Pixiv.from_ini` take a `token_path`, and `from_ini` reads `TOKEN_FILE` from the `.ini`. A new refresh token from a login is saved to that file, readable by your user only.
