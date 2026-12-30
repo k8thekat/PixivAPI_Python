@@ -135,15 +135,15 @@ dmypy.json
 *.sqlite3
 
 # Cache
-cache/
+.cache/
 
-# Project specific
-*logs
-*local_data/
+# Project specific, ignored files and folders take a `.` prefix
+.logs/
+.local_data/
 
-# Holds the refresh token.
+# Holds the refresh token. It keeps this name, `Pixiv.from_ini()` reads `./local.ini` by default.
 local.ini
 # `TOKEN_FILE`, the latest refresh token, and the file it's written to first.
 .pixiv_token.json*
 # Live captures from your account, see NOTES.md.
-_responses/
+.responses/

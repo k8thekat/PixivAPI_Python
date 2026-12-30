@@ -21,21 +21,24 @@ first user is the Kuma_Kuma Pixiv cog (`extensions/pixiv.py`), which follows art
 
 ## Tooling
 
-- **Package manager:** `uv`. `uv sync` installs the package and the `dev` group (pyright, pytest, pytest-asyncio).
-  The docs need `uv pip install -r docs/requirements.txt` as well.
+- **Package manager:** `uv`. `uv sync --inexact` installs the package and the `dev` group (neko_devkit, pyright, pytest,
+  pytest-asyncio). The docs need `uv pip install -r docs/requirements.txt` as well, and a plain `uv sync` uninstalls
+  those packages.
+- **neko_devkit:** the shared dev helpers `local.py` imports, pinned to a tag in `pyproject.toml`. It's a private repo
+  and a dev dependency only, so never import it in `pixivapi/`.
 - **Build backend:** setuptools, with the version read from `pixivapi.__version__`. Version bumps are Kat's call, see
   the global `CLAUDE.md`.
 - **Type checking:** pyright strict over `pixivapi/` and `tests/`, run with `npx --no-install pyright`.
 - **Linting:** Ruff, `select = ["ALL"]`, line length 140, format in preview mode. The ignore list is append-only.
 - **Tests:** `uv run pytest`. They run against a scripted `aiohttp` server on 127.0.0.1 and never reach Pixiv.
 - **Live check:** `python local.py -local`, with a refresh token in `local.ini` (git ignored). It saves each response
-  to `_responses/` (git ignored too).
+  to `.responses/` (git ignored too).
 
 ## Safety
 
 - **No live calls to Pixiv without Kat.** The refresh token is her account's, and R-18 visibility comes from its
   settings. Tests stay on 127.0.0.1.
-- Never commit `local.ini`, `.pixiv_token.json`, a refresh token, or a capture from `_responses/`.
+- Never commit `local.ini`, `.pixiv_token.json`, a refresh token, or a capture from `.responses/`.
 
 ## Code style
 

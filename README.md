@@ -22,7 +22,7 @@ An asynchronous Python wrapper for the un-official Pixiv app API (`app-api.pixiv
 Python 3.12 or newer. The package isn't on PyPI yet, so install it from a checkout:
 
 ```bash
-uv sync
+uv sync --no-dev
 # or
 pip install -e .
 ```
