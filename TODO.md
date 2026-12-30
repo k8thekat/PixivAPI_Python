@@ -4,7 +4,7 @@ Items carry a stable number (#N) for reference. A finished item is marked *DONE*
 
 ## Live verification
 
-- (#1) Check the endpoint methods against a live capture, once a refresh token is in `local.ini`. `python local.py -local`
+- (#1) Check the endpoint methods against a live capture, once a refresh token is in `.local.ini`. `python local.py -local`
   saves each response to `.responses/`.
     - (#1.1) `Pixiv.user_detail`, against `UserDetailResponse`. *DONE*
     - (#1.2) `Pixiv.user_illusts`, against `IllustsResponse`. Confirm it lists newest first and an R-18 work shows up.

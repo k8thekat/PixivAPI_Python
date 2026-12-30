@@ -1,4 +1,4 @@
-; Copy to `local.ini` and fill in REFRESH_TOKEN. `local.ini` is gitignored.
+; Copy to `.local.ini` and fill in REFRESH_TOKEN. `.local.ini` is gitignored.
 ; Every option other than REFRESH_TOKEN is optional and falls back to the shipped defaults.
 
 [PIXIV]

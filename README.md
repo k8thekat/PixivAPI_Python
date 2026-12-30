@@ -29,7 +29,7 @@ pip install -e .
 
 ## Setup
 
-Copy `local.ini.example` to `local.ini` and fill in your refresh token:
+Copy `local.ini.example` to `.local.ini` and fill in your refresh token:
 
 ```ini
 [PIXIV]

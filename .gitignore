@@ -141,8 +141,8 @@ dmypy.json
 .logs/
 .local_data/
 
-# Holds the refresh token. It keeps this name, `Pixiv.from_ini()` reads `./local.ini` by default.
-local.ini
+# Holds the refresh token, `Pixiv.from_ini()` reads it by default.
+.local.ini
 # `TOKEN_FILE`, the latest refresh token, and the file it's written to first.
 .pixiv_token.json*
 # Live captures from your account, see NOTES.md.

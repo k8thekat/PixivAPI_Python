@@ -157,7 +157,8 @@ class Base:
     @classmethod
     def from_ini(
         cls,
-        path: Path = Path("./local.ini"),
+        # path: Path = Path("./local.ini"),
+        path: Path = Path("./.local.ini"),
         section: str = "PIXIV",
         session: Optional[aiohttp.ClientSession] = None,
         token_path: Optional[Path] = None,
@@ -172,7 +173,7 @@ class Base:
         Parameters
         ----------
         path : :class:`Path`, optional
-            The `.ini` file to read, by default `./local.ini`.
+            The `.ini` file to read, by default `./.local.ini`.
         section : :class:`str`, optional
             The section holding the options, by default "PIXIV".
         session : Optional[:class:`aiohttp.ClientSession`], optional

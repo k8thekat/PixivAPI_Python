@@ -65,7 +65,7 @@ async def local_test() -> None:
 
         # Pixiv may hand back a new refresh token, and only `TOKEN_FILE` keeps it.
         if pixiv._params.refresh_token != refresh_token and pixiv.token_path is None:  # pyright: ignore[reportPrivateUsage]
-            LOGGER.warning("Pixiv sent a new refresh token, set `TOKEN_FILE` in `local.ini` to keep it.")
+            LOGGER.warning("Pixiv sent a new refresh token, set `TOKEN_FILE` in `.local.ini` to keep it.")
 
 
 def build() -> None:

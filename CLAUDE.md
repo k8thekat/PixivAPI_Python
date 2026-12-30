@@ -31,14 +31,14 @@ first user is the Kuma_Kuma Pixiv cog (`extensions/pixiv.py`), which follows art
 - **Type checking:** pyright strict over `pixivapi/` and `tests/`, run with `npx --no-install pyright`.
 - **Linting:** Ruff, `select = ["ALL"]`, line length 140, format in preview mode. The ignore list is append-only.
 - **Tests:** `uv run pytest`. They run against a scripted `aiohttp` server on 127.0.0.1 and never reach Pixiv.
-- **Live check:** `python local.py -local`, with a refresh token in `local.ini` (git ignored). It saves each response
+- **Live check:** `python local.py -local`, with a refresh token in `.local.ini` (git ignored). It saves each response
   to `.responses/` (git ignored too).
 
 ## Safety
 
 - **No live calls to Pixiv without Kat.** The refresh token is her account's, and R-18 visibility comes from its
   settings. Tests stay on 127.0.0.1.
-- Never commit `local.ini`, `.pixiv_token.json`, a refresh token, or a capture from `.responses/`.
+- Never commit `.local.ini`, `.pixiv_token.json`, a refresh token, or a capture from `.responses/`.
 
 ## Code style
 

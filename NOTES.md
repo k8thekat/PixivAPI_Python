@@ -32,7 +32,7 @@ Rebuilt fresh on 2026-11-26, with only what the Kuma_Kuma Pixiv cog needs.
 ## Testing
 
 - `uv run pytest` runs `tests/test_requests.py` against a scripted `aiohttp` server on 127.0.0.1. Nothing reaches Pixiv.
-- `python local.py -local` is the live check. It needs `local.ini`, and saves each response to `.responses/`. That
+- `python local.py -local` is the live check. It needs `.local.ini`, and saves each response to `.responses/`. That
   folder is git ignored, since a capture holds the account's own data.
     - It reads user 11, Pixiv's own account. That account posts no R-18 work, so it can't show R-18 visibility.
 - `docs/requirements.txt` pins Sphinx below 9, as `enum_tools` fails to import on Sphinx 9.
