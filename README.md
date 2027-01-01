@@ -44,7 +44,8 @@ browser OAuth PKCE login. There is no way to get one without a browser.
 ## Endpoints
 
 > [!NOTE]
-> None of these have been checked against a live response yet. They are typed from [`docs/endpoints/`](docs/endpoints/README.md).
+> The four `Pixiv` methods were each checked against a live response. What an expired token or a rate limit gets back hasn't been seen
+> live yet. The types come from [`docs/endpoints/`](docs/endpoints/README.md).
 
 - `Pixiv.user_detail(user_id)` - `GET v1/user/detail`, a user's profile.
 - `Pixiv.user_illusts(user_id, content_type)` - `GET v1/user/illusts`, a user's works, newest first.
